@@ -6,9 +6,9 @@ Configor:
     LegVelTopic : /leg_velocity
     FootTopic : /spot/status/feet
     RadarMsgType: GARLILEO
-    BagPath: ~/projects/plan4ari/datasets/GaRLILEO  # path to the ROS 2 bag directory (read by launch file)
+    BagPath: /home/plan4ari/datasets/GaRLILEO/Atrium  # path to the ROS 2 bag directory (read by launch file)
     StartTime: 0  # optional ros2 bag play --start-offset in seconds
-    OutputPath: ~/projects/plan4ari/iron_hound_experiments/state_estimator/radar/results  # output directory for estimated trajectory
+    OutputPath: /home/plan4ari/iron_hound_experiments/state_estimator/radar/results/Atrium  # output directory for estimated trajectory
     CalibParam:
       SO3_RtoB: 
         qx: 0

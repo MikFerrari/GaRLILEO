@@ -1,0 +1,11 @@
+# NVIDIA GPU overlay — use together with compose.yml:
+#   docker compose -f compose.yml -f compose.gpu.yml up -d
+# or via: bash ./run.sh --gpu
+services:
+  garlileo:
+    gpus: all
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+      - __NV_PRIME_RENDER_OFFLOAD=1
+      - __GLX_VENDOR_LIBRARY_NAME=nvidia

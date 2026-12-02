@@ -4,12 +4,27 @@ ARG ROS_DISTRO=jazzy
 FROM ros:${ROS_DISTRO}-ros-base
 
 ARG ROS_DISTRO=jazzy
+ARG USERNAME=garlileo
+ARG USER_UID=1000
+ARG USER_GID=${USER_UID}
 ARG CORE=8
 ARG EXPERIMENTAL_ZENOH_RMW=FALSE
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV SHELL=/bin/bash
 SHELL ["/bin/bash", "-c"]
+
+# Create/remap non-root user matching host UID/GID so bind-mounted files keep host ownership
+RUN if getent group "${USER_GID}" >/dev/null; then \
+      groupmod -n "${USERNAME}" "$(getent group "${USER_GID}" | cut -d: -f1)"; \
+    else \
+      groupadd --gid "${USER_GID}" "${USERNAME}"; \
+    fi \
+    && if getent passwd "${USER_UID}" >/dev/null; then \
+      usermod -l "${USERNAME}" -d "/home/${USERNAME}" -m "$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
+    else \
+      useradd --uid "${USER_UID}" --gid "${USER_GID}" -m "${USERNAME}"; \
+    fi
 
 # 1. ROS 2 and system dependencies matching package.xml & CMakeLists.txt
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -27,6 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-rosdep \
     python3-yaml \
+    sudo \
     wget \
     ros-dev-tools \
     ros-${ROS_DISTRO}-ament-cmake \
@@ -57,12 +73,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libyaml-cpp-dev \
     pcl-tools \
     wayland-protocols \
+    && echo "${USERNAME} ALL=(root) NOPASSWD:ALL" > "/etc/sudoers.d/${USERNAME}" \
+    && chmod 0440 "/etc/sudoers.d/${USERNAME}" \
     && locale-gen en_US.UTF-8 \
     && update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
 # 2. magic_enum (header-only)
-RUN git clone --depth 1 https://github.com/Neargye/magic_enum.git /tmp/magic_enum \
+RUN git clone --branch v0.9.7 --depth 1 https://github.com/Neargye/magic_enum.git /tmp/magic_enum \
     && cmake -S /tmp/magic_enum -B /tmp/magic_enum/build \
        -DMAGIC_ENUM_OPT_BUILD_TESTS=OFF \
        -DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF \
@@ -70,7 +88,7 @@ RUN git clone --depth 1 https://github.com/Neargye/magic_enum.git /tmp/magic_enu
     && rm -rf /tmp/magic_enum
 
 # 3. Sophus (header-only, required by thirdparty/ctraj & GaRLILEO)
-RUN git clone --depth 1 https://github.com/strasdat/Sophus.git /tmp/Sophus \
+RUN git clone --branch 1.24.6 --depth 1 https://github.com/strasdat/Sophus.git /tmp/Sophus \
     && cmake -S /tmp/Sophus -B /tmp/Sophus/build \
        -DSOPHUS_USE_BASIC_LOGGING=ON \
        -DBUILD_SOPHUS_TESTS=OFF \
@@ -90,10 +108,18 @@ RUN git clone --branch v0.9 --depth 1 https://github.com/stevenlovegrove/Pangoli
     && ldconfig \
     && rm -rf /tmp/Pangolin
 
-WORKDIR /root/ros2_ws
-RUN echo "source /opt/ros/${ROS_DISTRO}/setup.bash" >> /root/.bashrc
+RUN mkdir -p "/home/${USERNAME}/garlileo_ws" "/home/${USERNAME}/data" \
+    && chown -R "${USERNAME}:${USERNAME}" "/home/${USERNAME}" \
+    && printf '%s\n' \
+       "source /opt/ros/${ROS_DISTRO}/setup.bash" \
+       "if [ -f \"/home/${USERNAME}/garlileo_ws/install/setup.bash\" ]; then" \
+       "  source \"/home/${USERNAME}/garlileo_ws/install/setup.bash\"" \
+       "fi" \
+       >> "/home/${USERNAME}/.bashrc"
 
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=graphics,compute,utility
 
-ENTRYPOINT ["/bin/bash"]
+USER ${USERNAME}
+WORKDIR /home/${USERNAME}/garlileo_ws
+CMD ["/bin/bash"]

@@ -1,0 +1,26 @@
+services:
+  garlileo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ROS_DISTRO: ${ROS_DISTRO:-jazzy}
+        USERNAME: ${USER:-garlileo}
+        USER_UID: ${USER_UID:-1000}
+        USER_GID: ${USER_GID:-1000}
+    image: garlileo:${ROS_DISTRO:-jazzy}
+    container_name: garlileo-${ROS_DISTRO:-jazzy}
+    network_mode: host
+    ipc: host
+    stdin_open: true
+    tty: true
+    user: "${USER_UID:-1000}:${USER_GID:-1000}"
+    working_dir: /home/${USER:-garlileo}/garlileo_ws
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - RCUTILS_COLORIZED_OUTPUT=1
+    volumes:
+      - ${GARLILEO_WS:-../../..}:/home/${USER:-garlileo}/garlileo_ws
+      - ${DATASET_DIR:-./data}:/home/${USER:-garlileo}/data
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    command: /bin/bash

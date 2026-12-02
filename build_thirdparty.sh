@@ -36,7 +36,7 @@ echo "----------------------------"
 echo "build thirdparty: 'ctraj'..."
 echo "----------------------------"
 
-mkdir ${ROOT_PATH}/thirdparty/ctraj-build
+mkdir -p ${ROOT_PATH}/thirdparty/ctraj-build
 # shellcheck disable=SC2164
 cd "${ROOT_PATH}"/thirdparty/ctraj-build
 

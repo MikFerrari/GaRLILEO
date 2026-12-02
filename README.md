@@ -184,28 +184,42 @@ ros2 launch garlileo garlileo.launch.py \
   use_rviz:=false
 ```
 
+### 6. Trajectory Evaluation (`evo`)
+
+GaRLILEO exports estimated trajectories in TUM format to `<OutputPath>/garlileo_output/poses.txt` (see [`src/core/garlileo.cpp`](src/core/garlileo.cpp)). For `evo_ape` / `evo_rpe` scoring commands and a detailed explanation of **Umeyama alignment** (with code pointers), see [`docs/umeyama_alignment.md`](docs/umeyama_alignment.md).
+
 ## Docker
+
+`docker/Dockerfile` and `docker/compose.yml` (CPU) + `docker/compose.gpu.yml` (NVIDIA GPU overlay) build a non-root container matched to your host `UID`/`GID` so bind-mounted files keep your local ownership (no `sudo` or `safe.directory` workarounds required).
+
 ```bash
-mkdir -p "${GARLILEO_WS:-~/garlileo_ws}/src"
-cd "${GARLILEO_WS:-~/garlileo_ws}/src"
+export GARLILEO_WS=~/garlileo_ws
+export DATASET_DIR=~/datasets/GaRLILEO
+
+mkdir -p "${GARLILEO_WS}/src"
+cd "${GARLILEO_WS}/src"
 git clone --recursive https://github.com/ChiyunNoh/GaRLILEO.git
 git clone https://github.com/SangwooJung98/SPOT_ego_Velocity.git
 ```
 
-> [!IMPORTANT]
-> 1. Set **PROJECT_DIR** and **DATASET_DIR** in `./GaRLILEO/docker/run.sh`.
-> 2. Set **BagPath** (e.g. `/root/data/<sequence>`) and **OutputPath** (e.g. `/root/ros2_ws/results`) in `./GaRLILEO/dataset/{Sequence}/config.yaml`.
+Set **BagPath** (e.g. `~/data/<sequence_bag>`) and **OutputPath** (e.g. `~/garlileo_ws/results`) in `dataset/{Sequence}/config.yaml`, then build and enter the container:
 
 ```bash
-cd GaRLILEO/docker
-# Defaults to ROS 2 Jazzy; pass --build-arg ROS_DISTRO=humble for Humble
-docker build -t garlileo:jazzy .
-sudo bash ./run.sh
+cd "${GARLILEO_WS}/src/GaRLILEO/docker"
+# Defaults to ROS 2 Jazzy; set ROS_DISTRO=humble for Humble
+bash ./build.sh
 
-git config --global --add safe.directory '*'
-cd /root/ros2_ws/src/GaRLILEO
+# CPU-only host (uses compose.yml):
+bash ./run.sh
+# NVIDIA GPU host (requires NVIDIA Container Toolkit; uses compose.yml + compose.gpu.yml):
+bash ./run.sh --gpu
+# Equivalent raw docker compose command for GPU:
+#   docker compose -f compose.yml -f compose.gpu.yml up -d && docker compose -f compose.yml -f compose.gpu.yml exec garlileo bash
+
+# Inside the container:
+cd ~/garlileo_ws/src/GaRLILEO
 ./build_thirdparty.sh
-cd /root/ros2_ws
+cd ~/garlileo_ws
 colcon build --symlink-install --packages-up-to garlileo
 source install/setup.bash
 ros2 launch garlileo garlileo.launch.py

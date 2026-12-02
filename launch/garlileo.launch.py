@@ -27,6 +27,11 @@ def _launch_setup(context, *args, **kwargs):
             "or pass 'rosbag_path:=/path/to/bag'."
         )
     bag_path = os.path.expanduser(bag_raw)
+    if not os.path.exists(bag_path):
+        raise FileNotFoundError(
+            f"Dataset bag path does not exist: '{bag_path}' "
+            f"(from '{cfg_path}' or 'rosbag_path' argument)."
+        )
 
     start_override = LaunchConfiguration('start_time').perform(context).strip()
     start_time = start_override or str(data_stream.get('StartTime', 0))
