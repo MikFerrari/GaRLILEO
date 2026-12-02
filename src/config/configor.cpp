@@ -15,7 +15,24 @@
 
 #include "config/configor.h"
 
+#include <cstdlib>
+
 namespace garlileo {
+    namespace {
+        std::string ExpandUserPath(const std::string &path) {
+            if (path.empty() || path[0] != '~') {
+                return path;
+            }
+            if (path.size() > 1 && path[1] != '/') {
+                return path;
+            }
+            const char *home = std::getenv("HOME");
+            if (home == nullptr || home[0] == '\0') {
+                return path;
+            }
+            return std::string(home) + path.substr(1);
+        }
+    }  // namespace
     // -------------------
     // static member field
     // -------------------
@@ -38,9 +55,10 @@ namespace garlileo {
 
     Configor::Ptr Configor::Load(const std::string &filename, CerealArchiveType::Enum archiveType) {
         auto configor = Configor::Create();
-        std::ifstream file(filename, std::ios::in);
+        std::ifstream file(ExpandUserPath(filename), std::ios::in);
         auto ar = GetInputArchiveVariant(file, archiveType);
         SerializeByInputArchiveVariant(ar, archiveType, cereal::make_nvp("Configor", *configor));
+        configor->dataStream.OutputPath = ExpandUserPath(configor->dataStream.OutputPath);
         return configor;
     }
 

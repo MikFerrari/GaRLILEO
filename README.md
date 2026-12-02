@@ -87,64 +87,128 @@ The <b><em>GaRLILEO Dataset</em></b> contains diverse sequences captured by a le
 
 ## Quick Start
 
-### Dependency
-The code is tested on:
-* Linux 22.04 LTS
-* ROS2 Humble
-* Cers 2.2.0
-* PCL 1.13.0
-* EIGEN 3.4.0
+### Dependencies
+Tested on:
+* Ubuntu 24.04 LTS + ROS 2 Jazzy (default in `docker/Dockerfile`) or Ubuntu 22.04 LTS + ROS 2 Humble
+* Ceres 2.2.0, PCL >= 1.13, Eigen 3.4.0, cereal, yaml-cpp, spdlog, fmt, qhull, magic_enum
+* Source-installed third-party libraries: **Sophus**, **Pangolin v0.9**, and the git submodules **ctraj** + **tiny-viewer** (built via `./build_thirdparty.sh`)
 
-### Build
+### 1. Set Workspace Paths & Clone Repositories (with Submodules)
+
+Set your ROS 2 workspace and dependency underlay paths once upfront (all commands below use these variables):
 
 ```bash
-cd ~/ros2_ws
+export ROS_DISTRO=${ROS_DISTRO:-jazzy}
+export GARLILEO_WS=~/garlileo_ws
+export GARLILEO_DEPS_WS=~/garlileo_deps_ws
+
+mkdir -p "${GARLILEO_WS}/src"
+cd "${GARLILEO_WS}/src"
 git clone --recursive https://github.com/ChiyunNoh/GaRLILEO.git
 git clone https://github.com/SangwooJung98/SPOT_ego_Velocity.git
-cd GaRLILEO
-chmod +x build_thirdparty.sh
-./build_thirdparty.sh
 ```
-> [!IMPORTANT]  
-> Before build the project, set the <b>OutputPath</b> in `./GaRLILEO/dataset/{Sequence}/config.yaml` and the <b>default_bag_path</b> in `./GaRLILEO/launch/{the-launch-filename}.launch.py`.
 
+*(If you cloned `GaRLILEO` without `--recursive`, run `git submodule update --init --recursive` inside `${GARLILEO_WS}/src/GaRLILEO` before building.)*
+
+### 2. Install ROS & System Dependencies
+
+Install all ROS 2 and system packages declared in `package.xml` via `rosdep`, plus the OpenGL/Wayland headers needed by Pangolin:
 
 ```bash
-cd ..
-colcon build
+cd "${GARLILEO_WS}"
+rosdep update
+rosdep install --from-paths src/GaRLILEO src/SPOT_ego_Velocity --ignore-src -r -y
+
+sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+  libepoxy-dev libglew-dev libgl1-mesa-dev \
+  libegl1-mesa-dev libwayland-dev libxkbcommon-dev wayland-protocols
+```
+
+Then import and build the non-rosdep CMake dependencies pinned in [`dependencies.repos`](dependencies.repos) (`magic_enum`, `Sophus`, `Pangolin v0.9`) in `${GARLILEO_DEPS_WS}` (which persists on a host volume across Docker container recreations):
+
+```bash
+mkdir -p "${GARLILEO_DEPS_WS}/src"
+cd "${GARLILEO_DEPS_WS}"
+vcs import src < "${GARLILEO_WS}/src/GaRLILEO/dependencies.repos"
+colcon build --merge-install --cmake-args \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF \
+  -DSOPHUS_USE_BASIC_LOGGING=ON -DBUILD_SOPHUS_TESTS=OFF -DBUILD_SOPHUS_EXAMPLES=OFF \
+  -DMAGIC_ENUM_OPT_BUILD_TESTS=OFF -DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF
+```
+
+### 3. Build Third-Party Submodules & ROS 2 Packages
+
+Source the dependency underlay **before** running `./build_thirdparty.sh` so `ctraj` and `tiny-viewer` locate `magic_enum`, `Sophus`, and `Pangolin`:
+
+```bash
+source "/opt/ros/${ROS_DISTRO}/setup.bash"
+source "${GARLILEO_DEPS_WS}/install/setup.bash"
+
+cd "${GARLILEO_WS}/src/GaRLILEO"
+chmod +x build_thirdparty.sh
+./build_thirdparty.sh
+
+cd "${GARLILEO_WS}"
+colcon build --symlink-install --packages-up-to garlileo
 source install/setup.bash
 ```
 
-### Launch
+### 4. Configure Dataset Paths in YAML (No Launch-File Edits Needed)
+
+Set both the input ROS 2 bag path and output directory directly in `dataset/<Sequence>/config.yaml` (`~` is expanded automatically):
+
+```yaml
+Configor:
+  DataStream:
+    BagPath: ~/datasets/GaRLILEO/<sequence_bag>
+    StartTime: 0
+    OutputPath: ~/garlileo_results
+```
+
+### 5. Launch
 
 ```bash
-ros2 launch garlileo {the-launch-filename}.launch.py
+# SNU GaRLILEO dataset (reads BagPath / StartTime / OutputPath from dataset/GaRLILEO/config.yaml)
+ros2 launch garlileo garlileo.launch.py
+
+# RAI MoCap dataset (reads from dataset/mocap/config.yaml)
+ros2 launch garlileo garlileo_mocap.launch.py
+
+# Optional CLI overrides (without editing YAML)
+ros2 launch garlileo garlileo.launch.py \
+  config_path:=/path/to/custom_config.yaml \
+  rosbag_path:=/path/to/another_bag \
+  start_time:=5 \
+  use_rviz:=false
 ```
 
 ## Docker
 ```bash
-cd ~/ros2_ws
+mkdir -p "${GARLILEO_WS:-~/garlileo_ws}/src"
+cd "${GARLILEO_WS:-~/garlileo_ws}/src"
 git clone --recursive https://github.com/ChiyunNoh/GaRLILEO.git
 git clone https://github.com/SangwooJung98/SPOT_ego_Velocity.git
 ```
 
-> [!IMPORTANT]  
->  1. Set **PROJECT_DIR** and **DATASET_DIR** in `./GaRLILEO/docker/run.sh`.
->  2. Set **OutputPath** in `./GaRLILEO/dataset/{Sequence}/config.yaml` to `/root/ros2_ws/results`.
->  3. Set **default_bag_path** in `./GaRLILEO/launch/{the-launch-filename}.launch.py` to `/root/data`.
+> [!IMPORTANT]
+> 1. Set **PROJECT_DIR** and **DATASET_DIR** in `./GaRLILEO/docker/run.sh`.
+> 2. Set **BagPath** (e.g. `/root/data/<sequence>`) and **OutputPath** (e.g. `/root/ros2_ws/results`) in `./GaRLILEO/dataset/{Sequence}/config.yaml`.
 
 ```bash
 cd GaRLILEO/docker
-sudo bash ./build.sh
+# Defaults to ROS 2 Jazzy; pass --build-arg ROS_DISTRO=humble for Humble
+docker build -t garlileo:jazzy .
 sudo bash ./run.sh
 
 git config --global --add safe.directory '*'
-cd GaRLILEO
-sudo ./build_thirdparty.sh
-cd ..
-colcon build
+cd /root/ros2_ws/src/GaRLILEO
+./build_thirdparty.sh
+cd /root/ros2_ws
+colcon build --symlink-install --packages-up-to garlileo
 source install/setup.bash
-ros2 launch garlileo {the-launch-filename}.launch.py
+ros2 launch garlileo garlileo.launch.py
 ```
 
 ## Acknowledgments

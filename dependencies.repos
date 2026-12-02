@@ -1,0 +1,13 @@
+repositories:
+  magic_enum:
+    type: git
+    url: https://github.com/Neargye/magic_enum.git
+    version: v0.9.7
+  Sophus:
+    type: git
+    url: https://github.com/strasdat/Sophus.git
+    version: 1.24.6
+  Pangolin:
+    type: git
+    url: https://github.com/stevenlovegrove/Pangolin.git
+    version: v0.9

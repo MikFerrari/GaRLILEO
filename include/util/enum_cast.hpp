@@ -17,7 +17,7 @@
 #define GARLILEO_ENUM_CAST_HPP
 
 #include "exception"
-#include <magic_enum.hpp>
+#include <magic_enum/magic_enum.hpp>
 #include "string"
 #include <stdexcept>
 
